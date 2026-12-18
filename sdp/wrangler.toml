@@ -1,0 +1,5 @@
+name = "sdp"
+compatibility_date = "2026-02-27"
+
+[site]
+bucket = "./"

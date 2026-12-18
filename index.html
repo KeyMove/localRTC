@@ -135,6 +135,20 @@
         .form-group select, .form-group input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
         .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
+        /* --- 远程摄像头：全屏卡片 --- */
+        #remote-cam-modal { background: #f0f2f5; padding: 16px; }
+        #remote-cam-modal .rc-card { background: #fff; width: 100%; max-width: 460px; border-radius: 20px; padding: 28px 24px; box-shadow: 0 12px 40px rgba(0,0,0,0.15); }
+        #remote-cam-modal h3 { font-size: 22px; margin-bottom: 6px; }
+        #remote-cam-modal .rc-sub { font-size: 13px; color: #65676b; margin-bottom: 24px; }
+        #remote-cam-modal .form-group label { font-size: 14px; color: #333; font-weight: 600; }
+        #remote-cam-modal .form-group input, #remote-cam-modal .form-group select { padding: 14px; font-size: 16px; border-radius: 12px; }
+        #remote-cam-modal .rc-bitrate-val { text-align: right; font-size: 13px; color: #65676b; margin-top: 6px; }
+        #remote-cam-modal .rc-start { width: 100%; padding: 16px; font-size: 17px; margin-top: 12px; border-radius: 12px; transition: background .2s, opacity .2s; }
+        #remote-cam-modal .rc-start.rc-connecting { background: #8a94a6; opacity: .85; }
+        #remote-cam-modal .rc-start.rc-success { background: #2f9e44; }
+        #remote-cam-modal .rc-start.rc-error { background: #e03131; }
+        #remote-cam-modal .rc-start:disabled { cursor: default; }
+
         /* --- 视频通话界面 --- */
         #video-container {
             position: fixed;
@@ -534,6 +548,7 @@
                 <span>💬</span> 会议室: <span id="room-id-display">room-1</span>
             </div>
             <div class="menu-item" id="btn-clear-msg">🗑️ 清空记录</div>
+            <div class="menu-item" id="btn-remote-cam">📷 远程摄像头</div>
             <div class="menu-item" id="btn-open-rpc">🚀 远程代码执行</div>
         </div>
         <div class="settings-trigger" id="btn-open-settings">
@@ -572,6 +587,50 @@
             <button class="btn-primary" id="btn-send">发送</button>
         </div>
     </main>
+</div>
+
+<!-- 远程摄像头：全屏卡片（手机一键把摄像头送给 eye） -->
+<div class="modal-overlay" id="remote-cam-modal">
+    <div class="rc-card">
+        <h3>📷 远程摄像头</h3>
+        <div class="rc-sub">一键把本机摄像头推送给远程 AI 眼睛</div>
+        <div class="form-group">
+            <label>信令服务器地址</label>
+            <input type="text" id="rc-server" placeholder="http://192.168.1.248:8080" inputmode="url">
+        </div>
+        <div class="form-group">
+            <label>选择摄像头</label>
+            <select id="rc-source">
+                <option value="camera-back">后置摄像头</option>
+                <option value="camera-front">前置摄像头</option>
+                <option value="camera-usb">USB摄像头</option>
+                <option value="screen">屏幕共享</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>分辨率</label>
+            <select id="rc-res">
+                <option value="auto">自动 (推荐)</option>
+                <option value="qvga">QVGA (320x240)</option>
+                <option value="vga">VGA (640x480)</option>
+                <option value="sd">SD (720x480)</option>
+                <option value="hd" selected>HD (1280x720)</option>
+                <option value="fhd">FHD (1920x1080)</option>
+                <option value="qhd">QHD (2560x1440)</option>
+                <option value="4k">4K UHD (3840x2160)</option>
+                <option value="8k">8K UHD (7680x4320)</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>视频码率</label>
+            <input type="range" id="rc-bitrate" min="200" max="8000" step="200" value="2000">
+            <div class="rc-bitrate-val"><span id="rc-bitrate-val">2000 (2M)</span></div>
+        </div>
+        <button class="btn-primary rc-start" id="btn-rc-start">发起远程摄像头</button>
+        <div class="modal-actions">
+            <button class="btn-icon" id="btn-rc-close" style="color:#666">关闭并断开视频</button>
+        </div>
+    </div>
 </div>
 
 <!-- 设置面板 (弹出) -->
@@ -634,7 +693,7 @@
         </div>
         <div class="form-group">
             <label>最大码率</label>
-            <input type="range" id="vid-bitrate" min="100" max="2000" step="100" value="500">
+            <input type="range" id="vid-bitrate" min="100" max="8000" step="100" value="500">
             <div style="text-align:right; font-size:12px; color:#666"><span id="vid-bitrate-val">500</span> kbps</div>
         </div>
         <div class="modal-actions">
@@ -1044,9 +1103,12 @@ const SignalingSimulator = {
     _lastData:[],
     _sendcache:[],
 
+    // 专用信令接口，避免根路径被浏览器缓存成 HTML 页面
+    _signalUrl: () => SignalingSimulator.server.replace(/\/+$/, '') + '/signal',
+
     _update:async ()=>{
         if(!SignalingSimulator.server)return null;
-        return fetch(SignalingSimulator.server)
+        return fetch(SignalingSimulator._signalUrl(), { cache: 'no-store' })
             .then(response => {
                 if (!response.ok) {
                     throw new Error(`HTTP error! status: ${response.status}`);
@@ -1066,7 +1128,7 @@ const SignalingSimulator = {
                         SignalingSimulator._sendcache[i].id=++SignalingSimulator._lastProcessedId;
                         console.log(JSON.stringify(SignalingSimulator._sendcache[i]));
                         
-                        fetch(`${SignalingSimulator.server}?info="${btoa(JSON.stringify(SignalingSimulator._sendcache[i]))}"`);
+                        fetch(`${SignalingSimulator._signalUrl()}?info="${btoa(JSON.stringify(SignalingSimulator._sendcache[i]))}"`);
                     }
                 }
             })
@@ -1104,7 +1166,7 @@ const SignalingSimulator = {
     get: (key) => {
         console.log(`get:${key}`);
         if(SignalingSimulator.server){
-            fetch(SignalingSimulator.server)
+            fetch(SignalingSimulator._signalUrl(), { cache: 'no-store' })
             .then(response => {
                 if (!response.ok) {
                     throw new Error(`HTTP error! status: ${response.status}`);
@@ -1146,7 +1208,7 @@ const SignalingSimulator = {
         if(SignalingSimulator.server){
             if(SignalingSimulator._initialized){
                 console.log(JSON.stringify(entry));
-                fetch(`${SignalingSimulator.server}?info="${btoa(JSON.stringify(entry))}"`);
+                fetch(`${SignalingSimulator._signalUrl()}?info="${btoa(JSON.stringify(entry))}"`);
             }
             else{
                 SignalingSimulator._sendcache.push(entry);
@@ -2369,6 +2431,21 @@ const UI = {
         $('btn-close-settings').onclick = () => $('settings-modal').classList.remove('open');
         $('btn-connect').onclick = () => this.connect();
         $('btn-back').onclick = () => $('sidebar').classList.toggle('mobile-open');
+
+        // 远程摄像头（全屏卡片）
+        $('btn-remote-cam').onclick = () => {
+            // 预填上次使用的信令服务器
+            const saved = localStorage.getItem('SignalingServer');
+            if (saved && !$('rc-server').value) $('rc-server').value = saved;
+            $('remote-cam-modal').classList.add('open');
+            $('sidebar').classList.remove('mobile-open');
+        };
+        $('btn-rc-close').onclick = () => this.closeRemoteCamera();
+        $('rc-bitrate').oninput = (e) => {
+            const kbps = parseInt(e.target.value);
+            $('rc-bitrate-val').innerText = kbps + (kbps >= 1000 ? ' (' + (kbps/1000) + 'M)' : '');
+        };
+        $('btn-rc-start').onclick = () => this.startRemoteCamera();
         
         // 发送按钮
         $('btn-send').onclick = () => this.sendRichMessage();
@@ -2734,6 +2811,81 @@ const UI = {
 
     
 
+    // 远程摄像头按钮上的状态：文字 + 颜色都在这里统一更新
+    _setRemoteCamState(text, state) {
+        const btn = $('btn-rc-start');
+        if (!btn) return;
+        btn.innerText = text;
+        btn.classList.remove('rc-connecting', 'rc-success', 'rc-error');
+        if (state) btn.classList.add('rc-' + state);
+        btn.disabled = state === 'connecting';
+    },
+
+    // 远程摄像头：一键以发起者身份连上信令，并把摄像头推给接收方(eye)
+    startRemoteCamera() {
+        const server = $('rc-server').value.trim();
+        if (!server) {
+            showToast('请填写信令服务器地址');
+            $('rc-server').focus();
+            return;
+        }
+
+        // 把卡片设置同步到视频设置字段，复用现有 requestVideoCall 逻辑
+        $('vid-source').value = $('rc-source').value;
+        $('vid-res').value = $('rc-res').value;
+        $('vid-bitrate').value = $('rc-bitrate').value;
+        $('vid-bitrate-val').innerText = $('rc-bitrate').value;
+
+        // 固定房间/角色，确保与 eye 对上
+        $('setting-room').value = 'room-1';
+        $('setting-role').value = 'initiator';
+        $('setting-server').value = server;
+
+        this._remoteCamActive = true;
+        this._setRemoteCamState('正在连接信令服务器…', 'connecting');
+
+        // 设置信令服务器（与 connect 内部逻辑一致）
+        if (SignalingSimulator.server != server) {
+            localStorage.setItem('SignalingServer', server);
+            SignalingSimulator.server = server;
+            SignalingSimulator._initialized = false;
+            SignalingSimulator._update();
+        }
+
+        this.config = { roomId: 'room-1', role: 'initiator' };
+        $('room-id-display').innerText = 'room-1';
+
+        // 若已有连接，先关掉旧连接再重建
+        if (this.webrtc) {
+            try { if (this.webrtc.pc) this.webrtc.pc.close(); } catch (e) {}
+            if (this.webrtc.unlisten) { try { this.webrtc.unlisten(); } catch (e) {} }
+        }
+
+        // 通道就绪后自动开摄像头
+        this._autoStartVideo = true;
+
+        this.webrtc = new WebRTCManager(
+            'room-1',
+            'initiator',
+            (baseChannel) => this.onBaseChannelReady(baseChannel),
+            (e) => this.onTrack(e)
+        );
+
+        // 卡片保持打开，状态直接写在按钮上；只有用户点“关闭”才关卡片
+        this.webrtc.startConnection();
+    },
+
+    // 关闭远程摄像头卡片：只断开视频，RTC 数据连接保持不变
+    closeRemoteCamera() {
+        if (this._remoteCamActive) {
+            this._remoteCamActive = false;
+            this._autoStartVideo = false;
+            if (this.webrtc && this.webrtc.isVideoActive) this.stopVideoCall();
+        }
+        this._setRemoteCamState('发起远程摄像头', null);
+        $('remote-cam-modal').classList.remove('open');
+    },
+
     // 基础通道打通后的逻辑
     onBaseChannelReady(baseChannel) {
         // 请求建立聊天通道
@@ -2751,6 +2903,17 @@ const UI = {
             baseChannel.send(JSON.stringify({ type: 'request-channel', label: 'file' }));
             this.webrtc.createDataChannel('file');
         }, 1000);
+
+        // 远程摄像头模式：通道就绪后自动开流
+        if (this._autoStartVideo) {
+            this._autoStartVideo = false;
+            setTimeout(() => {
+                if (this._remoteCamActive) {
+                    this._setRemoteCamState('连接成功 · 正在打开摄像头…', 'success');
+                }
+                this.requestVideoCall();
+            }, 300);
+        }
     },
 
     onTrack(e) {
@@ -3226,8 +3389,29 @@ const UI = {
         };
         return map[res] || 720;
     },
+    // 真实 USB 摄像头优先：避开 OBS 等虚拟摄像头
+    async pickUsbCamera(baseVideo) {
+        try {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return baseVideo;
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const real = devices.find(d =>
+                d.kind === 'videoinput' &&
+                /usb|uvc|webcam|camera/i.test(d.label || '') &&
+                !/virtual|obs/i.test(d.label || '')
+            );
+            if (!real || !real.deviceId) return baseVideo;
+            const video = Object.assign({}, baseVideo);
+            delete video.facingMode;
+            video.deviceId = { exact: real.deviceId };
+            return video;
+        } catch (e) {
+            console.warn('枚举摄像头失败，使用默认设备', e);
+            return baseVideo;
+        }
+    },
+
     // 修改 requestVideoCall 支持屏幕共享
-    requestVideoCall() {
+    async requestVideoCall() {
         requestWakeLock();
         const source = $('vid-source').value;
         const resVal = $('vid-res').value;
@@ -3269,6 +3453,9 @@ const UI = {
                     video: { width, height, facingMode },
                     audio: !usbmode
                 };
+            }
+            if (usbmode) {
+                constraints.video = await this.pickUsbCamera(constraints.video);
             }
         }
 
@@ -3313,8 +3500,14 @@ const UI = {
                 `屏幕共享已开启 (${actualWidth}x${actualHeight})` : 
                 '视频通话已开启'
             );
+            if (this._remoteCamActive) {
+                this._setRemoteCamState('连接成功 · 视频已开启', 'success');
+            }
         }).catch(err => {
             showToast('开启视频失败: ' + err.message);
+            if (this._remoteCamActive) {
+                this._setRemoteCamState('摄像头启动失败 · ' + (err.name || 'Error'), 'error');
+            }
         });
     },
 
