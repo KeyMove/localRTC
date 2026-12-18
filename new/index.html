@@ -608,6 +608,20 @@
             </select>
         </div>
         <div class="form-group">
+            <label>分辨率</label>
+            <select id="rc-res">
+                <option value="auto">自动 (推荐)</option>
+                <option value="qvga">QVGA (320x240)</option>
+                <option value="vga">VGA (640x480)</option>
+                <option value="sd">SD (720x480)</option>
+                <option value="hd" selected>HD (1280x720)</option>
+                <option value="fhd">FHD (1920x1080)</option>
+                <option value="qhd">QHD (2560x1440)</option>
+                <option value="4k">4K UHD (3840x2160)</option>
+                <option value="8k">8K UHD (7680x4320)</option>
+            </select>
+        </div>
+        <div class="form-group">
             <label>视频码率</label>
             <input type="range" id="rc-bitrate" min="200" max="8000" step="200" value="2000">
             <div class="rc-bitrate-val"><span id="rc-bitrate-val">2000 (2M)</span></div>
@@ -2818,7 +2832,7 @@ const UI = {
 
         // 把卡片设置同步到视频设置字段，复用现有 requestVideoCall 逻辑
         $('vid-source').value = $('rc-source').value;
-        $('vid-res').value = 'auto';
+        $('vid-res').value = $('rc-res').value;
         $('vid-bitrate').value = $('rc-bitrate').value;
         $('vid-bitrate-val').innerText = $('rc-bitrate').value;
 
